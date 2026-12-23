@@ -1,0 +1,108 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: voda-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8000}:80"
+    env_file:
+      - .env
+    environment:
+      APP_URL: "${APP_URL:-http://localhost:8000}"
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: "${DOCKER_DB_DATABASE:-voda_tracker}"
+      DB_USERNAME: "${DOCKER_DB_USERNAME:-voda_app}"
+      DB_PASSWORD: "${DOCKER_DB_PASSWORD:-change_me_local}"
+      QUEUE_CONNECTION: database
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+      YTDLP_PATH: /usr/local/bin/yt-dlp
+      YTDLP_TIMEOUT: "${YTDLP_TIMEOUT:-120}"
+      CONTENT_SYNC_RETRY_AFTER: "${CONTENT_SYNC_RETRY_AFTER:-180}"
+    volumes:
+      - voda_storage:/var/www/html/storage
+    depends_on:
+      db:
+        condition: service_healthy
+
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: voda-queue
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "database", "--sleep=3", "--tries=3", "--timeout=150"]
+    env_file:
+      - .env
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: "${DOCKER_DB_DATABASE:-voda_tracker}"
+      DB_USERNAME: "${DOCKER_DB_USERNAME:-voda_app}"
+      DB_PASSWORD: "${DOCKER_DB_PASSWORD:-change_me_local}"
+      QUEUE_CONNECTION: database
+      CACHE_STORE: database
+      YTDLP_PATH: /usr/local/bin/yt-dlp
+      YTDLP_TIMEOUT: "${YTDLP_TIMEOUT:-120}"
+      CONTENT_SYNC_RETRY_AFTER: "${CONTENT_SYNC_RETRY_AFTER:-180}"
+    volumes:
+      - voda_storage:/var/www/html/storage
+    depends_on:
+      db:
+        condition: service_healthy
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: voda-scheduler
+    restart: unless-stopped
+    command: ["php", "artisan", "schedule:work"]
+    env_file:
+      - .env
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: "${DOCKER_DB_DATABASE:-voda_tracker}"
+      DB_USERNAME: "${DOCKER_DB_USERNAME:-voda_app}"
+      DB_PASSWORD: "${DOCKER_DB_PASSWORD:-change_me_local}"
+      QUEUE_CONNECTION: database
+      CACHE_STORE: database
+      YTDLP_PATH: /usr/local/bin/yt-dlp
+      YTDLP_TIMEOUT: "${YTDLP_TIMEOUT:-120}"
+      CONTENT_SYNC_RETRY_AFTER: "${CONTENT_SYNC_RETRY_AFTER:-180}"
+    volumes:
+      - voda_storage:/var/www/html/storage
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.0
+    container_name: voda-db
+    restart: unless-stopped
+    ports:
+      - "${DOCKER_DB_PORT:-3307}:3306"
+    environment:
+      MYSQL_DATABASE: "${DOCKER_DB_DATABASE:-voda_tracker}"
+      MYSQL_USER: "${DOCKER_DB_USERNAME:-voda_app}"
+      MYSQL_PASSWORD: "${DOCKER_DB_PASSWORD:-change_me_local}"
+      MYSQL_ROOT_PASSWORD: "${DOCKER_MYSQL_ROOT_PASSWORD:-change_me_root_local}"
+    volumes:
+      - voda_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+volumes:
+  voda_mysql_data:
+  voda_storage:
